@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=VaultSpec Pass
+GenericName=Password Manager
+Comment={{comment}}
+Exec={{exec}}
+Icon={{icon}}
+StartupWMClass={{exec}}
+Terminal=false
+Categories=Utility;Security;
+Keywords=password;passkey;vault;2fa;otp;ssh;

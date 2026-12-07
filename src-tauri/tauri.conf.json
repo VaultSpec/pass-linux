@@ -1,0 +1,76 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "vaultspec-pass",
+  "mainBinaryName": "vaultspec-pass",
+  "version": "../package.json",
+  "identifier": "me.vaultspec.pass",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "VaultSpec Pass",
+        "width": 1120,
+        "height": 760,
+        "minWidth": 380,
+        "minHeight": 560,
+        "center": true,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: blob: https://www.google.com https://*.gstatic.com; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'self'",
+      "freezePrototype": false
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "deb",
+      "rpm",
+      "appimage"
+    ],
+    "publisher": "VaultSpec",
+    "copyright": "VaultSpec. Licensed under the GNU GPL v3.",
+    "license": "GPL-3.0-only",
+    "homepage": "https://vaultspec.me/pass/",
+    "category": "Utility",
+    "shortDescription": "End-to-end encrypted password manager",
+    "longDescription": "VaultSpec Pass keeps passwords, one-time codes, passkeys, SSH keys and notes in vaults encrypted on your device. Open source, with no ads and no tracking.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.ico",
+      "icons/icon.icns"
+    ],
+    "createUpdaterArtifacts": false,
+    "linux": {
+      "deb": {
+        "section": "utils",
+        "desktopTemplate": "vaultspec-pass.desktop"
+      },
+      "rpm": {
+        "release": "1",
+        "desktopTemplate": "vaultspec-pass.desktop"
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://github.com/VaultSpec/pass-linux/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

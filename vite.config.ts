@@ -1,0 +1,35 @@
+/**
+ * Builds the desktop app's window: the Pass web app's own screens (pass-fe/web/src, untouched) behind a small desktop
+ * entry (src/main.ts) that routes API calls through the app's Rust side and opens links in the default browser.
+ *
+ *   npm run dev      # the window's dev server, used by `tauri dev`
+ *   npm run build    # dist/, bundled into the app by `tauri build`
+ *   PASS_API=… CLOUD_API=… npm run build   # against other servers (e.g. a local backend)
+ */
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+
+const PASS_API = process.env.PASS_API ?? 'https://pass-api.vaultspec.in'
+const CLOUD_API = process.env.CLOUD_API ?? 'https://api.vaultspec.in/v1'
+
+export default defineConfig({
+  plugins: [react()],
+  // The web app's sources import their packages by name; resolve every one from this repo's node_modules.
+  resolve: { dedupe: ['@noble/hashes', '@noble/curves', '@noble/post-quantum', 'hash-wasm', 'jsqr', 'react', 'react-dom', 'lucide-react', 'fflate', 'uqr'] },
+  define: {
+    'import.meta.env.VITE_PASS_API': JSON.stringify(PASS_API),
+    'import.meta.env.VITE_CLOUD_API': JSON.stringify(CLOUD_API),
+  },
+  // The web app's public/ holds the website (landing pages, screenshots); the window needs none of it.
+  publicDir: false,
+  clearScreen: false,
+  server: { port: 1420, strictPort: true, host: process.env.TAURI_DEV_HOST || false },
+  envPrefix: ['VITE_', 'TAURI_ENV_'],
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    target: 'es2022',
+    sourcemap: false,
+  },
+  worker: { format: 'es' },
+})

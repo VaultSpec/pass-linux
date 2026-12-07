@@ -1,0 +1,3 @@
+[submodule "pass-fe"]
+	path = pass-fe
+	url = https://github.com/VaultSpec/pass-FE.git
