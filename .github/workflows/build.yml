@@ -73,6 +73,19 @@ jobs:
           includeUpdaterJson: true
           args: ${{ steps.updater.outputs.args }}
 
+      # Copies under fixed names, so vaultspec.me can link to releases/latest/download/….
+      - name: Stable download names
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bundle=src-tauri/target/release/bundle
+          out="$RUNNER_TEMP/stable" && mkdir -p "$out"
+          cp $bundle/deb/*.deb "$out/VaultSpec-Pass-linux-${{ matrix.arch }}.deb"
+          cp $bundle/rpm/*.rpm "$out/VaultSpec-Pass-linux-${{ matrix.arch }}.rpm"
+          cp $bundle/appimage/*.AppImage "$out/VaultSpec-Pass-linux-${{ matrix.arch }}.AppImage"
+          gh release upload "${{ github.ref_name }}" "$out"/* --clobber -R "${{ github.repository }}"
+
       - uses: actions/upload-artifact@v4
         with:
           name: vaultspec-pass-linux-${{ matrix.arch }}
