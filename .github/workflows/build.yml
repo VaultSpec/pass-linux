@@ -1,7 +1,7 @@
 # Builds the .deb, .rpm and AppImage for x86_64 and arm64.
 #  - Pushes and pull requests: the packages are kept as workflow artifacts.
 #  - A tag v1.2.3: they go on a draft GitHub release named for it, with latest.json for the updater when the updater
-#    key is set up (secrets TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD; variable VSP_UPDATER_PUBKEY).
+#    key is set up (secrets TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD; the public key is in tauri.conf.json).
 #    Check the draft, then publish it.
 name: Build
 
@@ -64,7 +64,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          VSP_UPDATER_PUBKEY: ${{ vars.VSP_UPDATER_PUBKEY }}
         with:
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
           releaseName: VaultSpec Pass for Linux __VERSION__

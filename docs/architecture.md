@@ -65,7 +65,8 @@ does not (an encrypted offline copy is listed below).
 
 `update.rs` checks the release feed (`latest.json` on the newest GitHub release) at start-up. When a newer version
 is out it asks first (installing restarts the app, which locks the vault), then installs it and restarts. The feed and each package are signed with the project's updater key; the public half
-is built into release builds from `VSP_UPDATER_PUBKEY`. A build without it never checks for updates.
+is in `tauri.conf.json` (`plugins.updater.pubkey`). Debug builds never check, nor does a build made with
+`VSP_DISABLE_UPDATER` set (for distributions that ship the app in their own packages).
 
 - **Windows**: the NSIS installer updates in place.
 - **Linux**: only the AppImage updates itself. The .deb and .rpm are left to the system's package manager (an apt and a

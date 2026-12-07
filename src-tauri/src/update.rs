@@ -1,24 +1,16 @@
 //! Updates from the GitHub release feed (latest.json), signed with the project's updater key.
 //!
-//! The public key is built in from VSP_UPDATER_PUBKEY (set by the release workflow). A build without it (a local or
-//! a distribution's own build) never checks for updates: those are updated by their package manager.
+//! The public key is in tauri.conf.json (plugins.updater.pubkey). Debug builds never check, and neither does a build
+//! made with VSP_DISABLE_UPDATER set (for distributions that update the app through their own packages).
 
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
 
-const PUBKEY: Option<&str> = option_env!("VSP_UPDATER_PUBKEY");
-
-fn pubkey() -> Option<&'static str> {
-    PUBKEY.map(str::trim).filter(|k| !k.is_empty())
-}
+const DISABLED: bool = cfg!(debug_assertions) || option_env!("VSP_DISABLE_UPDATER").is_some();
 
 pub fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R, tauri_plugin_updater::Config> {
-    let builder = tauri_plugin_updater::Builder::new();
-    match pubkey() {
-        Some(key) => builder.pubkey(key).build(),
-        None => builder.build(),
-    }
+    tauri_plugin_updater::Builder::new().build()
 }
 
 /// Only the packages the updater can replace in place: the AppImage on Linux, the installers on Windows.
@@ -31,7 +23,7 @@ fn updatable() -> bool {
 }
 
 pub fn check_in_background<R: Runtime>(app: AppHandle<R>) {
-    if pubkey().is_none() || !updatable() {
+    if DISABLED || !updatable() {
         return;
     }
     tauri::async_runtime::spawn(async move {
