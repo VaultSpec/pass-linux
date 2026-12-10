@@ -1,6 +1,6 @@
 [package]
 name = "vaultspec-pass"
-version = "1.0.0"
+version = "1.1.0"
 description = "VaultSpec Pass"
 authors = ["VaultSpec"]
 license = "GPL-3.0-only"
