@@ -14,10 +14,12 @@ const PASS_API = import.meta.env.VITE_PASS_API ?? ''
 const CLOUD_API = import.meta.env.VITE_CLOUD_API ?? ''
 
 const apiOrigins = [PASS_API, CLOUD_API].filter((u) => /^https?:\/\//.test(u)).map((u) => new URL(u).origin)
+/** Password Health's breach check asks Have I Been Pwned about the first 5 characters of a hash. */
+const breaches = 'https://api.pwnedpasswords.com/range/'
 const attachments = /^https:\/\/[a-z0-9.-]+\.t3\.storageapi\.dev\//i
 
 export function viaApp(url: string): boolean {
-  return apiOrigins.some((o) => url === o || url.startsWith(o + '/')) || attachments.test(url)
+  return apiOrigins.some((o) => url === o || url.startsWith(o + '/')) || attachments.test(url) || url.startsWith(breaches)
 }
 
 function urlOf(input: RequestInfo | URL): string {
