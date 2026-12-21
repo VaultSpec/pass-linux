@@ -28,10 +28,11 @@ VaultSpec Pass for Linux and VaultSpec Pass for Windows are two repositories bui
    doesn't notice (as `StoreHost` in `lib/store.ts` lets the browser extension supply its own storage), never as a
    patched copy here. Updating the app's screens is moving the submodule.
 2. **Keys stay in the window.** As in the browser, the password, the account key, the vault keys and decrypted items
-   exist only in the window's memory and are dropped on lock. The Rust side carries encrypted requests and responses;
-   it never sees a key. A future OS unlock (below) changes this on purpose and only in one place.
+   exist only in the window's memory and are dropped on lock. The Rust side carries encrypted requests and responses
+   (and, for the breach check, the first 5 characters of a hash); it never sees a key. A future OS unlock (below) changes this on purpose and only in one place.
 3. **The window can reach only what it needs.** `capabilities/default.json` lists the hosts the window may call
-   through the shell (the Pass API, VaultSpec Cloud, attachment storage) and what it may open in the browser. The
+   through the shell (the Pass API, VaultSpec Cloud, attachment storage, and Have I Been Pwned for
+   Password Health's breach check) and what it may open in the browser. The
    content security policy (`tauri.conf.json`) matches the web app's own. Nothing is loaded from the network into the
    window: its code is bundled into the app.
 4. **The two repositories share their adapter and shell.** `src/` and `src-tauri/src/` are kept identical in
