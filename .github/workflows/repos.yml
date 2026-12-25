@@ -1,0 +1,97 @@
+# The apt and dnf repositories, on GitHub Pages: rebuilt when a release is published, from the .deb and .rpm of the
+# three latest releases (so a bad one can be rolled back), signed by scripts/package-repos.sh.
+#
+# Needs, once:
+#  - secret REPO_GPG_PRIVATE_KEY: an armored secret signing key (gpg --armor --export-secret-keys <id>), and
+#    REPO_GPG_PASSPHRASE if it has one. Without it this does nothing.
+#  - Settings ▸ Pages ▸ Source: GitHub Actions. A custom domain set there becomes the repositories' address.
+name: Package repositories
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  # The Pages environment deploys from main only, and a release event runs on its tag: start this again on main.
+  from-release:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run repos.yml --ref main -R "$GITHUB_REPOSITORY"
+
+  repos:
+    if: github.event_name != 'release'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Signing key
+        id: key
+        env:
+          KEY: ${{ secrets.REPO_GPG_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::notice::REPO_GPG_PRIVATE_KEY isn't set, so the apt and dnf repositories weren't built."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf '%s\n' "$KEY" | gpg --batch --import
+          echo "id=$(gpg --batch --list-secret-keys --with-colons | awk -F: '/^fpr:/ {print $10; exit}')" >> "$GITHUB_OUTPUT"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.ok == 'true'
+
+      - uses: actions/configure-pages@v5
+        if: steps.key.outputs.ok == 'true'
+        id: pages
+
+      - name: Tools
+        if: steps.key.outputs.ok == 'true'
+        run: sudo apt-get update && sudo apt-get install -y apt-utils createrepo-c rpm
+
+      - name: Packages of the latest releases
+        if: steps.key.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/pkgs"
+          for tag in $(gh release list -R "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 3 --json tagName -q '.[].tagName'); do
+            dir="$RUNNER_TEMP/pkgs/$tag" && mkdir -p "$dir"
+            gh release download "$tag" -R "$GITHUB_REPOSITORY" --dir "$dir" --pattern 'VaultSpec-Pass-linux-*.deb' --pattern 'VaultSpec-Pass-linux-*.rpm' || true
+            for f in "$dir"/*; do [ -e "$f" ] && mv "$f" "$RUNNER_TEMP/pkgs/${tag}-$(basename "$f")"; done
+            rmdir "$dir"
+          done
+          ls -l "$RUNNER_TEMP/pkgs"
+
+      - name: Build and sign
+        if: steps.key.outputs.ok == 'true'
+        env:
+          GPG_PASSPHRASE: ${{ secrets.REPO_GPG_PASSPHRASE }}
+        run: scripts/package-repos.sh "$RUNNER_TEMP/pkgs" site "${{ steps.pages.outputs.base_url }}" "${{ steps.key.outputs.id }}"
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.key.outputs.ok == 'true'
+        with:
+          path: site
+
+      - uses: actions/deploy-pages@v4
+        if: steps.key.outputs.ok == 'true'
+        id: deploy
