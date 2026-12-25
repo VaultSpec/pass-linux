@@ -6,7 +6,10 @@
  *   (tauri-plugin-http), which has no CORS. Only these hosts are reachable that way (src-tauri/capabilities).
  *   Everything the web app encrypts is still encrypted here, before the request leaves the window.
  * - Links: a desktop window has no tabs, so web links open in the default browser.
+ * - Unlock with a PIN: `window.vspDesktop` tells the web app it may offer a PIN, and lends it the system keyring
+ *   (src-tauri/src/secrets.rs) for a PIN that also works when the app starts. Only sealed data goes there.
  */
+import { invoke } from '@tauri-apps/api/core'
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
 import { openUrl } from '@tauri-apps/plugin-opener'
 
@@ -56,3 +59,12 @@ document.addEventListener('click', (e) => {
   e.preventDefault()
   void openUrl(a.href)
 }, true)
+
+window.vspDesktop = {
+  secrets: {
+    available: () => invoke<boolean>('secret_available'),
+    get: (name) => invoke<string | null>('secret_get', { name }),
+    set: (name, value) => invoke<void>('secret_set', { name, value }),
+    delete: (name) => invoke<void>('secret_delete', { name }),
+  },
+}

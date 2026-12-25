@@ -3,8 +3,10 @@
 //! The window is the Pass web app (pass-fe/web), bundled into the app; it does all of the encryption itself. This
 //! side only gives it what a browser tab would have had: network access to the Pass and Cloud APIs (tauri-plugin-http,
 //! limited to those hosts in capabilities/default.json), links in the default browser (tauri-plugin-opener), and one
-//! window that remembers its size. Desktop-only features (updates, later the browser-extension connection) live here.
+//! window that remembers its size. Desktop-only features (updates, the keyring for PIN unlock, later the
+//! browser-extension connection) live here.
 
+mod secrets;
 mod update;
 
 use tauri::Manager;
@@ -24,6 +26,12 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(update::plugin())
+        .invoke_handler(tauri::generate_handler![
+            secrets::secret_available,
+            secrets::secret_get,
+            secrets::secret_set,
+            secrets::secret_delete
+        ])
         .setup(|app| {
             update::check_in_background(app.handle().clone());
             Ok(())
