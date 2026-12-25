@@ -217,6 +217,108 @@ fn listen(app: AppHandle) {
     });
 }
 
+// ─── Being the default agent ─────────────────────────────────────────────────
+//
+// On: a marked block at the top of ~/.ssh/config (the first IdentityAgent ssh finds wins, so it goes before any
+// other agent's, such as 1Password's, which stays below it), and SSH_AUTH_SOCK for the login session
+// (environment.d, read at login by systemd, Plasma and GNOME; and the running session's systemd manager).
+// Off: both are taken out again, and ssh goes back to whatever the file said before. As on the Mac.
+
+const MARKER: &str = "# VaultSpec Pass SSH agent";
+const END_MARKER: &str = "# End VaultSpec Pass";
+
+fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from)
+}
+
+fn ssh_config_path() -> Option<PathBuf> {
+    home().map(|h| h.join(".ssh").join("config"))
+}
+
+fn environment_file() -> Option<PathBuf> {
+    let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| home().map(|h| h.join(".config")))?;
+    Some(config.join("environment.d").join("90-vaultspec-pass-ssh.conf"))
+}
+
+/// The file with our block taken out (also an older hand-made one: a marker line, `Host *` and our IdentityAgent).
+fn without_block(text: &str, socket: &str) -> String {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let mut out: Vec<&str> = Vec::with_capacity(lines.len());
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i];
+        if line.trim() == MARKER {
+            // Through the end marker, or the next blank line for a block without one
+            let mut j = i + 1;
+            while j < lines.len() && lines[j].trim() != END_MARKER && !lines[j].trim().is_empty() {
+                j += 1;
+            }
+            if j < lines.len() && lines[j].trim() == END_MARKER {
+                j += 1;
+            }
+            while j < lines.len() && lines[j].trim().is_empty() {
+                j += 1;
+            }
+            i = j;
+            continue;
+        }
+        out.push(line);
+        i += 1;
+    }
+    // Nothing of ours may be left pointing at the socket
+    out.retain(|l| !(l.to_lowercase().contains("identityagent") && l.contains(socket)));
+    out.join("\n")
+}
+
+fn set_default(on: bool) -> Result<(), String> {
+    let socket = socket_path().to_string_lossy().into_owned();
+    if let Some(config) = ssh_config_path() {
+        let text = std::fs::read_to_string(&config).unwrap_or_default();
+        let rest = without_block(&text, &socket);
+        let rest = rest.trim_start_matches('\n');
+        let next = if on {
+            format!("{MARKER}\nHost *\n  IdentityAgent \"{socket}\"\n{END_MARKER}\n\n{rest}")
+        } else {
+            rest.to_string()
+        };
+        if next != text {
+            if let Some(dir) = config.parent() {
+                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+                let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+            }
+            if !text.is_empty() {
+                let backup = config.with_file_name("config.before-vaultspec");
+                if !backup.exists() {
+                    let _ = std::fs::write(&backup, &text);
+                    let _ = std::fs::set_permissions(&backup, std::fs::Permissions::from_mode(0o600));
+                }
+            }
+            std::fs::write(&config, next).map_err(|e| e.to_string())?;
+            let _ = std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o600));
+        }
+    }
+    if let Some(env) = environment_file() {
+        if on {
+            if let Some(dir) = env.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let _ = std::fs::write(&env, format!("# VaultSpec Pass SSH agent (Settings ▸ SSH agent)\nSSH_AUTH_SOCK={socket}\n"));
+        } else {
+            let _ = std::fs::remove_file(&env);
+        }
+    }
+    // The running session: programs systemd starts from now on
+    let mut cmd = std::process::Command::new("systemctl");
+    cmd.arg("--user");
+    if on {
+        cmd.arg("set-environment").arg(format!("SSH_AUTH_SOCK={socket}"));
+    } else {
+        cmd.arg("unset-environment").arg("SSH_AUTH_SOCK");
+    }
+    let _ = cmd.stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status();
+    Ok(())
+}
+
 fn enabled_setting(app: &AppHandle) -> bool {
     crate::tray::read_settings(app).get("ssh").and_then(Value::as_bool).unwrap_or(false)
 }
@@ -225,6 +327,8 @@ pub fn setup(app: &AppHandle) {
     if enabled_setting(app) {
         app.state::<Agent>().enabled.store(true, Ordering::SeqCst);
         listen(app.clone());
+        // On means default: keep ~/.ssh/config and the session pointing here
+        let _ = set_default(true);
     }
 }
 
@@ -248,10 +352,30 @@ pub fn ssh_set(app: AppHandle, on: bool) -> Result<(), String> {
     if on {
         listen(app.clone());
     }
-    Ok(())
+    set_default(on)
 }
 
 #[tauri::command]
 pub fn ssh_socket() -> String {
     socket_path().to_string_lossy().into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOCK: &str = "/run/user/1000/vaultspec-pass/ssh-agent.sock";
+
+    #[test]
+    fn takes_out_only_our_block() {
+        let ours = format!("{MARKER}\nHost *\n  IdentityAgent \"{SOCK}\"\n{END_MARKER}\n\nHost *\n\tIdentityAgent ~/.1password/agent.sock\n");
+        assert_eq!(without_block(&ours, SOCK), "Host *\n\tIdentityAgent ~/.1password/agent.sock\n");
+        // A block without its end marker stops at the blank line
+        let old = format!("{MARKER}\nHost *\n  IdentityAgent {SOCK}\n\nHost box\n  User me\n");
+        assert_eq!(without_block(&old, SOCK), "Host box\n  User me\n");
+        // Other files are left as they are
+        let other = "Host *\n  IdentityAgent ~/.1password/agent.sock\n";
+        assert_eq!(without_block(other, SOCK), other);
+        assert_eq!(without_block("", SOCK), "");
+    }
 }
