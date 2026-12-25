@@ -133,7 +133,7 @@ fn answer(app: &AppHandle, message: &[u8], client: &Value) -> Vec<u8> {
     let failure = vec![FAILURE];
     match message.first() {
         Some(&REQUEST_IDENTITIES) => {
-            let Some(Value::Array(keys)) = ask_window(app, json!({ "kind": "list" }), Duration::from_secs(5)) else {
+            let Some(Value::Array(keys)) = ask_window(app, json!({ "kind": "list" }), Duration::from_secs(70)) else {
                 return vec![IDENTITIES_ANSWER, 0, 0, 0, 0];
             };
             let mut out = vec![IDENTITIES_ANSWER];
