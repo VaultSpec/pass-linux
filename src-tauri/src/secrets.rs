@@ -2,14 +2,14 @@
 //!
 //! The window seals the account key under the PIN itself and hands this side only the sealed result, so no key or PIN
 //! ever reaches Rust. The keyring adds what a file couldn't: the item is encrypted with the login password at rest.
-//! Only names of the form `pin:<user id>` are accepted.
+//! Only names of the form `pin:<user id>` and `fp:<user id>` are accepted.
 
 use keyring::{Entry, Error};
 
 const SERVICE: &str = "me.vaultspec.pass";
 
 fn entry(name: &str) -> Result<Entry, String> {
-    let id = name.strip_prefix("pin:").ok_or("not a VaultSpec Pass name")?;
+    let id = name.strip_prefix("pin:").or_else(|| name.strip_prefix("fp:")).ok_or("not a VaultSpec Pass name")?;
     if id.is_empty() || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err("not a VaultSpec Pass name".into());
     }

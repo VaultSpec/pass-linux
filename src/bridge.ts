@@ -8,8 +8,16 @@
  * - Links: a desktop window has no tabs, so web links open in the default browser.
  * - Unlock with a PIN: `window.vspDesktop` tells the web app it may offer a PIN, and lends it the system keyring
  *   (src-tauri/src/secrets.rs) for a PIN that also works when the app starts. Only sealed data goes there.
+ * - Tray and start at login (src-tauri/src/tray.rs): their settings, "Lock Now" from the tray, and whether the vault
+ *   is open, so the tray offers Lock Now only then.
+ * - Browser extensions (src-tauri/src/native.rs): messages between the extension and the web app, which answers them
+ *   itself. Rust only carries them.
+ * - SSH agent (src-tauri/src/ssh.rs): Rust speaks the agent protocol; listing keys and signing are asked of the web
+ *   app, which holds the keys and asks the person.
  */
+import { getVersion } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http'
 import { openUrl } from '@tauri-apps/plugin-opener'
 
@@ -67,4 +75,29 @@ window.vspDesktop = {
     set: (name, value) => invoke<void>('secret_set', { name, value }),
     delete: (name) => invoke<void>('secret_delete', { name }),
   },
+  tray: { get: () => invoke<boolean>('tray_get'), set: (on) => invoke<void>('tray_set', { on }) },
+  autostart: { get: () => invoke<boolean>('autostart_get'), set: (on) => invoke<void>('autostart_set', { on }) },
+  onLockRequest: (fn) => { void listen('vsp-lock', () => fn()) },
+  lockState: (locked) => { void invoke('lock_state', { locked }).catch(() => {}) },
+  showWindow: () => { void invoke('show_window').catch(() => {}) },
+  browserHosts: { get: () => invoke<boolean>('browser_get'), set: (on) => invoke<void>('browser_set', { on }) },
+  native: {
+    onMessage: (fn) => { void listen<{ conn: number; message: unknown }>('vsp-native', (e) => fn(e.payload.conn, e.payload.message)) },
+    onClosed: (fn) => { void listen<{ conn: number }>('vsp-native-closed', (e) => fn(e.payload.conn)) },
+    send: (conn, message) => invoke<void>('native_send', { conn, message }),
+  },
+  ssh: {
+    onRequest: (fn) => { void listen<Parameters<typeof fn>[0]>('vsp-ssh', (e) => fn(e.payload)) },
+    reply: (id, result) => invoke<void>('ssh_reply', { id, result }),
+  },
+  fingerprint: {
+    available: () => invoke<boolean>('fingerprint_available'),
+    verify: () => invoke<boolean>('fingerprint_verify'),
+  },
+  sshAgent: {
+    get: () => invoke<boolean>('ssh_get'),
+    set: (on) => invoke<void>('ssh_set', { on }),
+    socket: () => invoke<string>('ssh_socket'),
+  },
 }
+void getVersion().then((v) => { if (window.vspDesktop) window.vspDesktop.version = v })
