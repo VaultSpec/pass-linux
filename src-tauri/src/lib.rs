@@ -8,6 +8,7 @@
 
 #[cfg(unix)]
 mod native;
+mod approval;
 mod fingerprint;
 mod secrets;
 #[cfg(unix)]
@@ -35,7 +36,11 @@ pub fn run() {
         .manage(tray::TrayState::new())
         .manage(native::Native::new())
         .manage(ssh::Agent::new())
-        .on_window_event(tray::on_window_event)
+        .manage(approval::Approval::default())
+        .on_window_event(|window, event| {
+            tray::on_window_event(window, event);
+            approval::on_window_event(window, event);
+        })
         .invoke_handler(tauri::generate_handler![
             secrets::secret_available,
             secrets::secret_get,
@@ -55,7 +60,10 @@ pub fn run() {
             ssh::ssh_set,
             ssh::ssh_socket,
             fingerprint::fingerprint_available,
-            fingerprint::fingerprint_verify
+            fingerprint::fingerprint_verify,
+            approval::approval_ask,
+            approval::approval_get,
+            approval::approval_answer
         ])
         .setup(|app| {
             tray::setup(app.handle());

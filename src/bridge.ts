@@ -90,6 +90,7 @@ window.vspDesktop = {
     onRequest: (fn) => { void listen<Parameters<typeof fn>[0]>('vsp-ssh', (e) => fn(e.payload)) },
     reply: (id, result) => invoke<void>('ssh_reply', { id, result }),
   },
+  popup: (ask) => invoke<string | null>('approval_ask', { ask }),
   fingerprint: {
     available: () => invoke<boolean>('fingerprint_available'),
     verify: () => invoke<boolean>('fingerprint_verify'),
